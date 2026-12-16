@@ -26,6 +26,7 @@ function AppStack() {
       <Stack.Screen name="accounts/index" options={{ title: t('accounts.title') }} />
       <Stack.Screen name="accounts/new" options={{ title: t('accounts.newAccount'), presentation: 'modal' }} />
       <Stack.Screen name="transactions/new" options={{ title: t('transaction.title'), presentation: 'modal' }} />
+      <Stack.Screen name="transfers/new" options={{ title: t('transfer.title'), presentation: 'modal' }} />
     </Stack>
   );
 }

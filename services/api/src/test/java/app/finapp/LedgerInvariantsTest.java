@@ -28,11 +28,13 @@ import app.finapp.ledger.AccountService.AccountType;
 import app.finapp.ledger.LedgerQueries;
 import app.finapp.ledger.TransactionService;
 import app.finapp.ledger.TransactionService.EntryType;
+import app.finapp.ledger.TransferService;
+import app.finapp.ledger.TransferService.FeeSide;
 import app.finapp.money.Money;
 
 /**
  * Randomized, seeded reconciliation checks (PRD NFR-01) against real PostgreSQL. Each seed runs a
- * random sequence of account, income, expense and assignment operations, tracks an independent
+ * random sequence of account, income, expense, assignment, transfer and conversion operations, tracks an independent
  * in-memory model, and checks the ledger and budget invariants after every step.
  */
 @SpringBootTest
@@ -46,6 +48,7 @@ class LedgerInvariantsTest {
 
     @Autowired AccountService accounts;
     @Autowired TransactionService transactions;
+    @Autowired TransferService transfers;
     @Autowired CategoryService categories;
     @Autowired BudgetService budget;
     @Autowired LedgerQueries ledger;
@@ -72,7 +75,7 @@ class LedgerInvariantsTest {
         }
 
         for (int step = 0; step < 60; step++) {
-            int op = accts.isEmpty() ? 0 : random.nextInt(10);
+            int op = accts.isEmpty() ? 0 : random.nextInt(13);
             if (op == 0) {
                 String currency = CURRENCIES.get(random.nextInt(CURRENCIES.size()));
                 long opening = random.nextInt(4) == 0 ? 0 : random.nextLong(-5_000, 500_000);
@@ -96,6 +99,46 @@ class LedgerInvariantsTest {
                         new Money(a.currency(), amount), randomPastDate(random),
                         cats.get(random.nextInt(cats.size())), "Payee", null));
                 modelBalance.merge(a.id(), -amount, Long::sum);
+            } else if (op >= 10) {
+                if (accts.size() < 2) {
+                    continue;
+                }
+                Acct from = accts.get(random.nextInt(accts.size()));
+                Acct to = accts.get(random.nextInt(accts.size()));
+                if (from.id().equals(to.id())) {
+                    continue;
+                }
+                boolean conversion = !from.currency().equals(to.currency());
+                long sent = random.nextLong(1, 100_000);
+                long received = conversion ? random.nextLong(1, 2_000_000) : sent;
+                boolean withFee = random.nextBoolean();
+                boolean feeOnSource = random.nextBoolean();
+                Acct feeAcct = feeOnSource ? from : to;
+                long feeAmount = random.nextLong(1, 2_000);
+                UUID feeCat = cats.get(random.nextInt(cats.size()));
+                boolean confirm = random.nextBoolean();
+                long available = modelInflows.getOrDefault(from.currency(), 0L)
+                        - modelAssignedTotal.getOrDefault(from.currency(), 0L);
+                var request = new TransferService.NewTransfer(from.id(), new Money(from.currency(), sent),
+                        to.id(), new Money(to.currency(), received),
+                        withFee ? new TransferService.NewFee(feeOnSource ? FeeSide.SOURCE : FeeSide.DESTINATION,
+                                new Money(feeAcct.currency(), feeAmount), feeCat) : null,
+                        randomPastDate(random), null, confirm);
+                if (conversion && available - sent < 0 && !confirm) {
+                    assertThatThrownBy(() -> transfers.create(user, key(), request))
+                            .isInstanceOfSatisfying(ApiException.class, e -> assertThat(e.code()).isEqualTo("OVER_ASSIGN"));
+                } else {
+                    transfers.create(user, key(), request);
+                    modelBalance.merge(from.id(), -sent, Long::sum);
+                    modelBalance.merge(to.id(), received, Long::sum);
+                    if (withFee) {
+                        modelBalance.merge(feeAcct.id(), -feeAmount, Long::sum);
+                    }
+                    if (conversion) {
+                        modelInflows.merge(from.currency(), -sent, Long::sum);
+                        modelInflows.merge(to.currency(), received, Long::sum);
+                    }
+                }
             } else {
                 String currency = accts.get(random.nextInt(accts.size())).currency();
                 UUID cat = cats.get(random.nextInt(cats.size()));

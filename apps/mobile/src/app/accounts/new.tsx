@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Body, Button, Choice, Field, Screen, useErrorMessage } from '@/components/ui';
 import { api, newIdempotencyKey, type AccountType } from '@/lib/api';
 import { useLanguage } from '@/lib/i18n';
+import { closeScreen } from '@/lib/navigation';
 import { currencyLabel, parseAmountInput, SUPPORTED_CURRENCIES } from '@/lib/money';
 
 const TYPES: AccountType[] = ['CASH', 'BANK', 'WALLET', 'OTHER'];
@@ -30,7 +31,7 @@ export default function NewAccountScreen() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['accounts'] });
       void queryClient.invalidateQueries({ queryKey: ['period'] });
-      router.back();
+      closeScreen(router);
     },
   });
 

@@ -57,6 +57,7 @@ public class TransactionService {
 
     @Transactional
     public IdempotencyService.Outcome create(CurrentUser user, String idempotencyKey, NewTransaction request) {
+        validateDate(user, request.effectiveDate());
         var account = accounts.find(user, request.accountId())
                 .orElseThrow(() -> ApiException.notFound("Account"));
         Money amount = request.amount();
@@ -66,14 +67,6 @@ public class TransactionService {
         }
         if (amount.minor() <= 0) {
             throw ApiException.unprocessable("AMOUNT_NOT_POSITIVE", "Amount must be greater than zero");
-        }
-        // Expected or scheduled money belongs to the forecast, not the ledger (PRD §7.3).
-        if (request.effectiveDate().isAfter(user.today(clock))) {
-            throw ApiException.unprocessable("FUTURE_DATE",
-                    "Transaction date cannot be in the future; scheduled items belong to the forecast");
-        }
-        if (request.effectiveDate().isBefore(EARLIEST_DATE)) {
-            throw ApiException.unprocessable("DATE_OUT_OF_RANGE", "Transaction date is too far in the past");
         }
         switch (request.type()) {
             case EXPENSE -> {
@@ -109,7 +102,30 @@ public class TransactionService {
         });
     }
 
-    /** Reads a transaction as seen from its user-account line. */
+    /** Expected or scheduled money belongs to the forecast, not the ledger (PRD §7.3). */
+    void validateDate(CurrentUser user, LocalDate date) {
+        if (date.isAfter(user.today(clock))) {
+            throw ApiException.unprocessable("FUTURE_DATE",
+                    "Transaction date cannot be in the future; scheduled items belong to the forecast");
+        }
+        if (date.isBefore(EARLIEST_DATE)) {
+            throw ApiException.unprocessable("DATE_OUT_OF_RANGE", "Transaction date is too far in the past");
+        }
+    }
+
+    /**
+     * Posts an expense inside the caller's transaction. Used for transfer fees so that a fee is an
+     * ordinary categorized expense, counted once (ADR 0007).
+     */
+    void postExpense(CurrentUser user, UUID txnId, UUID accountId, Money amount, UUID categoryId,
+                     LocalDate date, @Nullable String memo) {
+        categories.get(user, categoryId);
+        journal.post(new JournalWriter.Entry(txnId, user.id(), TxnType.EXPENSE, date, null, memo, List.of(
+                Line.account(accountId, amount.negate()),
+                Line.expense(categoryId, amount))));
+    }
+
+    /** Reads an income or expense transaction as seen from its user-account line. */
     @Transactional(readOnly = true)
     public Transaction get(CurrentUser user, UUID id) {
         return jdbc.sql("""
@@ -119,7 +135,7 @@ public class TransactionService {
                                  where l.txn_id = t.id and l.category_id is not null limit 1) as category_id
                         from txn t
                         join journal_line acct on acct.txn_id = t.id and acct.account_id is not null
-                        where t.id = :id and t.user_id = :userId
+                        where t.id = :id and t.user_id = :userId and t.type in ('INCOME', 'EXPENSE')
                         """)
                 .param("id", id).param("userId", user.id())
                 .query((rs, n) -> new Transaction(

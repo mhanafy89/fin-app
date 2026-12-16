@@ -6,12 +6,13 @@ Product spec: [docs/product/PRD.md](docs/product/PRD.md). Decisions: [docs/decis
 ## Status: slice 1 (record income, assign it, spend it)
 
 - **API** (`services/api`): accounts with opening balances, income and expense entry, categories,
-  and a monthly zero-based budget with one pool per currency. Double-entry journal in PostgreSQL.
-- **Mobile** (`apps/mobile`): Plan, Accounts, New account and Add transaction screens in Arabic
-  (RTL) and English.
+  a monthly zero-based budget with one pool per currency, and own-account transfers and FX
+  conversions with optional fees. Double-entry journal in PostgreSQL.
+- **Mobile** (`apps/mobile`): Plan, Accounts, New account, Add transaction and Transfer screens
+  in Arabic (RTL) and English.
 
-Not yet built: transfers, FX conversions, edits, credit and installments, commitments, forecast,
-Zakah, real authentication, offline. See ADRs 0003 to 0006.
+Not yet built: edits and reversals, reference exchange rates and consolidated reporting, credit
+and installments, commitments, forecast, Zakah, real authentication, offline. See ADRs 0003 to 0007.
 
 ## Prerequisites
 
@@ -67,7 +68,9 @@ Money is `{"amount": "350.50", "currency": "EGP"}`: decimal strings, never float
 | POST | `/api/categories` | Create a category |
 | GET | `/api/categories`, `/api/categories/{id}` | Categories |
 | POST | `/api/transactions` | Record `INCOME` or `EXPENSE` (expense needs `categoryId`) |
-| GET | `/api/transactions/{id}` | One transaction |
+| GET | `/api/transactions/{id}` | One income or expense (a transfer's fee is an expense) |
+| POST | `/api/transfers` | Own-account transfer (same currency, equal amounts) or conversion (both native amounts kept; executed rate derived); optional categorized fee; `confirmOverAssign` required to convert assigned money |
+| GET | `/api/transfers/{id}` | One transfer or conversion with rate and fee |
 | GET | `/api/budget/periods/{yyyy-MM-01}?currency=EGP` | Monthly plan for one currency pool |
 | PUT | `/api/budget/periods/{yyyy-MM-01}/categories/{id}/assigned` | Set assigned amount; `confirmOverAssign` required to exceed available to assign |
 

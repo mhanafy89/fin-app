@@ -140,6 +140,20 @@ class Slice1AcceptanceTest extends ApiTestSupport {
     }
 
     @Test
+    void confirmOverAssignIsOptionalAndUnreadableBodiesGetACode() throws Exception {
+        String user = newSubject();
+        createAccount(user, "Bank", "EGP", "10.00");
+        String food = createCategory(user, "Food");
+        putJson(user, "/api/budget/periods/%s/categories/%s/assigned".formatted(DEC, food),
+                "{\"amount\":{\"amount\":\"5.00\",\"currency\":\"EGP\"}}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableToAssign.amount").value("5.00"));
+        putJson(user, "/api/budget/periods/%s/categories/%s/assigned".formatted(DEC, food), "{not json")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+    }
+
+    @Test
     void createsRequireAnIdempotencyKey() throws Exception {
         String user = newSubject();
         postJson(user, "/api/categories", null, "{\"name\":\"Food\"}").andExpect(status().isBadRequest());

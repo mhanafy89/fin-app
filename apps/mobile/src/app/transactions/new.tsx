@@ -7,6 +7,7 @@ import { Body, Button, Choice, ErrorView, Field, Loading, Screen, useErrorMessag
 import { api, newIdempotencyKey, type NewTransaction } from '@/lib/api';
 import { isValidIsoDate, todayIso } from '@/lib/dates';
 import { useLanguage } from '@/lib/i18n';
+import { closeScreen } from '@/lib/navigation';
 import { currencyLabel, parseAmountInput } from '@/lib/money';
 
 type EntryType = NewTransaction['type'];
@@ -38,7 +39,7 @@ export default function NewTransactionScreen() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['accounts'] });
       void queryClient.invalidateQueries({ queryKey: ['period'] });
-      router.back();
+      closeScreen(router);
     },
   });
 

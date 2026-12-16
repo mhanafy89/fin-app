@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { formatMoney, isNegative, parseAmountInput } from './money.ts';
+import { formatMoney, isNegative, parseAmountInput, previewRate, toMinor } from './money.ts';
 
 describe('parseAmountInput', () => {
   it('canonicalizes plain decimals to the currency exponent', () => {
@@ -58,5 +58,25 @@ describe('isNegative', () => {
     assert.equal(isNegative({ amount: '-0.00', currency: 'EGP' }), false);
     assert.equal(isNegative({ amount: '-0.01', currency: 'EGP' }), true);
     assert.equal(isNegative({ amount: '0.00', currency: 'EGP' }), false);
+  });
+});
+
+describe('previewRate', () => {
+  it('divides in major units without floating point', () => {
+    assert.equal(previewRate({ amount: '400.00', currency: 'SAR' }, { amount: '5280.00', currency: 'EGP' }), '13.2000');
+    assert.equal(previewRate({ amount: '3.00', currency: 'SAR' }, { amount: '1.00', currency: 'USD' }), '0.3333');
+    assert.equal(previewRate({ amount: '100.00', currency: 'USD' }, { amount: '375.00', currency: 'SAR' }, 2), '3.75');
+  });
+
+  it('returns null for zero amounts', () => {
+    assert.equal(previewRate({ amount: '0.00', currency: 'SAR' }, { amount: '1.00', currency: 'EGP' }), null);
+  });
+});
+
+describe('toMinor', () => {
+  it('converts canonical decimals to integer minor units', () => {
+    assert.equal(toMinor('350.50', 'EGP'), 35050n);
+    assert.equal(toMinor('-0.05', 'EGP'), -5n);
+    assert.equal(toMinor('999999999999.99', 'USD'), 99999999999999n);
   });
 });

@@ -78,6 +78,25 @@ public abstract class ApiTestSupport {
                 """.formatted(type, accountId, amount, currency, date, category));
     }
 
+    /** Posts a transfer or conversion. {@code feeJson} is a JSON object or {@code null}. */
+    protected ResultActions postTransfer(String subject, String key, String sourceId, String sourceAmount,
+                                         String sourceCurrency, String destinationId, String destinationAmount,
+                                         String destinationCurrency, String feeJson, boolean confirm)
+            throws Exception {
+        return postJson(subject, "/api/transfers", key, """
+                {"sourceAccountId":"%s","sourceAmount":{"amount":"%s","currency":"%s"},
+                 "destinationAccountId":"%s","destinationAmount":{"amount":"%s","currency":"%s"},
+                 "fee":%s,"effectiveDate":"2026-12-16","confirmOverAssign":%s}
+                """.formatted(sourceId, sourceAmount, sourceCurrency, destinationId, destinationAmount,
+                destinationCurrency, feeJson == null ? "null" : feeJson, confirm));
+    }
+
+    protected static String fee(String chargedTo, String amount, String currency, String categoryId) {
+        return """
+                {"chargedTo":"%s","amount":{"amount":"%s","currency":"%s"},"categoryId":"%s"}
+                """.formatted(chargedTo, amount, currency, categoryId);
+    }
+
     protected ResultActions assign(String subject, String period, String categoryId, String amount,
                                    String currency, boolean confirm) throws Exception {
         return putJson(subject, "/api/budget/periods/%s/categories/%s/assigned".formatted(period, categoryId), """

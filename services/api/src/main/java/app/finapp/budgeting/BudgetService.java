@@ -10,12 +10,14 @@ import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import app.finapp.category.CategoryService;
 import app.finapp.common.ApiException;
 import app.finapp.identity.CurrentUser;
 import app.finapp.ledger.LedgerQueries;
+import app.finapp.ledger.PoolGuard;
 import app.finapp.money.CurrencyRegistry;
 import app.finapp.money.Money;
 
@@ -28,7 +30,7 @@ import app.finapp.money.Money;
  * </ul>
  */
 @Service
-public class BudgetService {
+public class BudgetService implements PoolGuard {
 
     public record CategoryLine(UUID categoryId, String name, Money assigned, Money activity, Money available) {
     }
@@ -102,8 +104,7 @@ public class BudgetService {
         }
         categories.get(user, categoryId);
 
-        // Serialize budget writes per user so two concurrent assignments cannot both pass the check.
-        jdbc.sql("select id from app_user where id = :id for update").param("id", user.id()).query(UUID.class).single();
+        lockBudget(user);
 
         String currency = target.currency();
         long current = assignedByCategory(user.id(), currency, periodStart, periodStart).getOrDefault(categoryId, 0L);
@@ -112,14 +113,7 @@ public class BudgetService {
             return view(user, periodStart, currency);
         }
         if (delta > 0) {
-            // No future-dated inflows exist (ADR 0002), so this is the live pool for every editable period.
-            long available = ledger.inflowsToAssign(user.id(), currency, END_OF_TIME) - totalAssigned(user.id(), currency);
-            if (available - delta < 0 && !confirmOverAssign) {
-                throw new ApiException(HttpStatus.CONFLICT, "OVER_ASSIGN",
-                        "Assigning this amount exceeds available to assign",
-                        Map.of("availableToAssign", new Money(currency, available).format(exponent),
-                                "currency", currency));
-            }
+            requireAvailable(user, new Money(currency, delta), confirmOverAssign, exponent);
         }
         jdbc.sql("""
                         insert into budget_assignment (user_id, category_id, period_start, period_end, currency, delta_minor)
@@ -130,6 +124,31 @@ public class BudgetService {
                 .param("currency", currency).param("delta", delta)
                 .update();
         return view(user, periodStart, currency);
+    }
+
+    /** Conversions out of a pool use the same guard as assignments (ADR 0007). */
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void checkOutflow(CurrentUser user, Money outflow, boolean confirmed) {
+        lockBudget(user);
+        requireAvailable(user, outflow, confirmed, currencies.requireExponent(outflow.currency()));
+    }
+
+    /** Serializes budget-affecting writes per user so two concurrent ones cannot both pass the check. */
+    private void lockBudget(CurrentUser user) {
+        jdbc.sql("select id from app_user where id = :id for update").param("id", user.id()).query(UUID.class).single();
+    }
+
+    private void requireAvailable(CurrentUser user, Money outflow, boolean confirmed, int exponent) {
+        String currency = outflow.currency();
+        // No future-dated inflows exist (ADR 0002), so this is the live pool for every editable period.
+        long available = ledger.inflowsToAssign(user.id(), currency, END_OF_TIME) - totalAssigned(user.id(), currency);
+        if (available - outflow.minor() < 0 && !confirmed) {
+            throw new ApiException(HttpStatus.CONFLICT, "OVER_ASSIGN",
+                    "This exceeds available to assign",
+                    Map.of("availableToAssign", new Money(currency, available).format(exponent),
+                            "currency", currency));
+        }
     }
 
     LocalDate currentPeriodStart(CurrentUser user) {

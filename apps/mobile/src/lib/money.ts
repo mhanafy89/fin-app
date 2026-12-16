@@ -80,3 +80,27 @@ export function formatMoney(money: MoneyDto, language: Language): string {
 export function isNegative(money: MoneyDto): boolean {
   return money.amount.startsWith('-') && /[1-9]/.test(money.amount);
 }
+
+/** Integer minor units of a canonical decimal string, as a BigInt (no floating point). */
+export function toMinor(amount: string, currency: string): bigint {
+  const exponent = CURRENCY_EXPONENTS[currency] ?? 2;
+  const negative = amount.startsWith('-');
+  const [integer, fraction = ''] = amount.replace(/^-/, '').split('.');
+  const minor = BigInt(integer + fraction.padEnd(exponent, '0').slice(0, exponent));
+  return negative ? -minor : minor;
+}
+
+/**
+ * Preview of the executed rate (destination per 1 unit of source), truncated to `decimals`
+ * places. Display only: the server stores the rate to 12 places and both amounts stay the facts.
+ */
+export function previewRate(sent: MoneyDto, received: MoneyDto, decimals = 4): string | null {
+  const sentMinor = toMinor(sent.amount, sent.currency);
+  const receivedMinor = toMinor(received.amount, received.currency);
+  if (sentMinor <= 0n || receivedMinor <= 0n) return null;
+  const sentExp = BigInt(CURRENCY_EXPONENTS[sent.currency] ?? 2);
+  const receivedExp = BigInt(CURRENCY_EXPONENTS[received.currency] ?? 2);
+  const scaled = (receivedMinor * 10n ** (sentExp + BigInt(decimals))) / (sentMinor * 10n ** receivedExp);
+  const digits = scaled.toString().padStart(decimals + 1, '0');
+  return `${digits.slice(0, digits.length - decimals)}.${digits.slice(digits.length - decimals)}`;
+}

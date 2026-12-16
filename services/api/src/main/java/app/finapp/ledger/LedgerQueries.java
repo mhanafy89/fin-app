@@ -20,8 +20,10 @@ public class LedgerQueries {
     }
 
     /**
-     * Cash that can be assigned: opening balances and income posted to asset accounts in
-     * {@code currency}, dated on or before {@code upTo}.
+     * Cash that can be assigned: opening balances, income and conversion principal (negative in
+     * the source pool, positive in the destination pool, ADR 0007) posted to asset accounts in
+     * {@code currency}, dated on or before {@code upTo}. Same-currency transfers net to zero and
+     * are excluded; fees are separate expense transactions.
      */
     @Transactional(readOnly = true)
     public long inflowsToAssign(UUID userId, String currency, LocalDate upTo) {
@@ -32,7 +34,7 @@ public class LedgerQueries {
                         join account a on a.id = l.account_id
                         where l.user_id = :userId and l.currency = :currency
                           and a.kind = 'ASSET'
-                          and t.type in ('OPENING_BALANCE', 'INCOME')
+                          and t.type in ('OPENING_BALANCE', 'INCOME', 'CONVERSION')
                           and t.effective_date <= :upTo
                         """)
                 .param("userId", userId).param("currency", currency).param("upTo", upTo)

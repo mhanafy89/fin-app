@@ -53,6 +53,26 @@ export type NewTransaction = {
   memo: string | null;
 };
 
+export type NewTransfer = {
+  sourceAccountId: string;
+  sourceAmount: MoneyDto;
+  destinationAccountId: string;
+  destinationAmount: MoneyDto;
+  fee: { chargedTo: 'SOURCE' | 'DESTINATION'; amount: MoneyDto; categoryId: string } | null;
+  effectiveDate: string;
+  memo: string | null;
+  confirmOverAssign: boolean;
+};
+
+export type Transfer = Omit<NewTransfer, 'fee' | 'confirmOverAssign'> & {
+  id: string;
+  kind: 'TRANSFER' | 'CONVERSION';
+  rate: string;
+  rateSource: string;
+  fee: { transactionId: string; accountId: string; amount: MoneyDto; categoryId: string } | null;
+  createdAt: string;
+};
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -124,6 +144,8 @@ export const api = {
     request<Category>('/api/categories', { method: 'POST', body: { name }, idempotencyKey: key }),
   createTransaction: (key: string, body: NewTransaction) =>
     request<unknown>('/api/transactions', { method: 'POST', body, idempotencyKey: key }),
+  createTransfer: (key: string, body: NewTransfer) =>
+    request<Transfer>('/api/transfers', { method: 'POST', body, idempotencyKey: key }),
   getPeriod: (periodStart: string, currency: string) =>
     request<BudgetPeriod>(`/api/budget/periods/${periodStart}?currency=${encodeURIComponent(currency)}`),
   assign: (periodStart: string, categoryId: string, amount: MoneyDto, confirmOverAssign: boolean) =>

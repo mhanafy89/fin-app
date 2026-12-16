@@ -8,5 +8,6 @@
 | [0004](0004-credit-and-installments.md) | Credit, installments and debt rules (B2) | Accepted; Phase 2 |
 | [0005](0005-arabic-register-and-terminology.md) | Arabic register and glossary (B3) | Accepted; needs review |
 | [0006](0006-mvp-defaults.md) | MVP defaults for non-blocking choices | Accepted |
+| [0007](0007-transfers-and-conversions.md) | Own-account transfers, FX conversions and fees | Accepted; one open product question |
 
 Source PRD: [../product/PRD.md](../product/PRD.md), converted from the v1.0 `.docx` (13 Dec 2026).

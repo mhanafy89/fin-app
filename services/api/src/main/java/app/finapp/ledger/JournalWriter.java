@@ -2,7 +2,9 @@ package app.finapp.ledger;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -19,9 +21,9 @@ import app.finapp.money.Money;
 @Component
 class JournalWriter {
 
-    enum TxnType { OPENING_BALANCE, INCOME, EXPENSE }
+    enum TxnType { OPENING_BALANCE, INCOME, EXPENSE, TRANSFER, CONVERSION }
 
-    enum SystemAccount { OPENING_BALANCE_EQUITY, INCOME, EXPENSE }
+    enum SystemAccount { OPENING_BALANCE_EQUITY, INCOME, EXPENSE, FX_CLEARING }
 
     /** One journal line: exactly one of {@code accountId} / {@code systemAccount} is set. */
     record Line(@Nullable UUID accountId, @Nullable SystemAccount systemAccount,
@@ -52,8 +54,9 @@ class JournalWriter {
 
     @Transactional(propagation = Propagation.MANDATORY)
     void post(Entry entry) {
-        long sum = entry.lines().stream().mapToLong(l -> l.amount().minor()).reduce(0, Math::addExact);
-        if (entry.lines().size() < 2 || sum != 0) {
+        Map<String, Long> sums = entry.lines().stream().collect(Collectors.groupingBy(
+                l -> l.amount().currency(), Collectors.reducing(0L, l -> l.amount().minor(), Math::addExact)));
+        if (entry.lines().size() < 2 || sums.values().stream().anyMatch(sum -> sum != 0)) {
             throw new IllegalArgumentException("Unbalanced journal entry");
         }
         jdbc.sql("""

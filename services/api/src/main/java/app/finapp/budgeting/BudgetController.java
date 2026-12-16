@@ -7,6 +7,7 @@ import java.util.UUID;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 
+import org.jspecify.annotations.Nullable;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -24,7 +25,7 @@ import app.finapp.money.MoneyMapper;
 @RequestMapping("/api/budget/periods")
 public class BudgetController {
 
-    public record AssignRequest(@NotNull @Valid MoneyDto amount, boolean confirmOverAssign) {
+    public record AssignRequest(@NotNull @Valid MoneyDto amount, @Nullable Boolean confirmOverAssign) {
     }
 
     public record CategoryLineResponse(UUID categoryId, String name, MoneyDto assigned, MoneyDto activity,
@@ -56,7 +57,7 @@ public class BudgetController {
     PeriodResponse assign(@PathVariable LocalDate periodStart, @PathVariable UUID categoryId,
                           @Valid @RequestBody AssignRequest request) {
         return toResponse(budget.assign(currentUser.get(), periodStart, categoryId,
-                money.toMoney(request.amount()), request.confirmOverAssign()));
+                money.toMoney(request.amount()), Boolean.TRUE.equals(request.confirmOverAssign())));
     }
 
     private PeriodResponse toResponse(PeriodView v) {

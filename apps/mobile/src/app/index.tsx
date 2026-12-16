@@ -81,6 +81,7 @@ export default function PlanScreen() {
               <Button title={t('plan.addTransaction')} onPress={() => router.push('/transactions/new')} />
             </View>
           </Row>
+          <Button title={t('plan.transfer')} variant="secondary" onPress={() => router.push('/transfers/new')} />
         </>
       )}
       {editing && budget.data ? (
