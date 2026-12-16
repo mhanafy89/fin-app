@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: finapp-api
+  datasource:
+    url: ${FINAPP_DB_URL:jdbc:postgresql://localhost:5432/finapp}
+    username: ${FINAPP_DB_USER:finapp}
+    password: ${FINAPP_DB_PASSWORD:}
+  jackson:
+    default-property-inclusion: always
+  # Outside the dev profile, set SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI to the
+  # OIDC provider's issuer (ADR 0006). Without it the app refuses to start (fails closed).
+  mvc:
+    problemdetails:
+      enabled: true
+
+finapp:
+  default-time-zone: ${FINAPP_DEFAULT_TIME_ZONE:Africa/Cairo}
+
+server:
+  error:
+    include-message: never
+    include-stacktrace: never

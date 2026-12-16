@@ -1,0 +1,62 @@
+// Run with: npm test (uses Node's built-in test runner and TypeScript type stripping).
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import { formatMoney, isNegative, parseAmountInput } from './money.ts';
+
+describe('parseAmountInput', () => {
+  it('canonicalizes plain decimals to the currency exponent', () => {
+    assert.deepEqual(parseAmountInput('350.5', 'EGP'), { ok: true, amount: '350.50' });
+    assert.deepEqual(parseAmountInput('1000', 'SAR'), { ok: true, amount: '1000.00' });
+    assert.deepEqual(parseAmountInput('007.10', 'USD'), { ok: true, amount: '7.10' });
+    assert.deepEqual(parseAmountInput('12.', 'EGP'), { ok: true, amount: '12.00' });
+  });
+
+  it('accepts Arabic-Indic and Persian digits and the Arabic decimal separator', () => {
+    assert.deepEqual(parseAmountInput('٣٥٠٫٥٠', 'EGP'), { ok: true, amount: '350.50' });
+    assert.deepEqual(parseAmountInput('۱۲۳', 'SAR'), { ok: true, amount: '123.00' });
+  });
+
+  it('ignores grouping separators and spaces', () => {
+    assert.deepEqual(parseAmountInput('1,234,567.89', 'EGP'), { ok: true, amount: '1234567.89' });
+    assert.deepEqual(parseAmountInput('١٬٢٣٤', 'EGP'), { ok: true, amount: '1234.00' });
+    assert.deepEqual(parseAmountInput(' 5 000 ', 'EGP'), { ok: true, amount: '5000.00' });
+  });
+
+  it('rejects extra precision instead of rounding', () => {
+    assert.deepEqual(parseAmountInput('10.555', 'EGP'), { ok: false, error: 'precision' });
+    assert.deepEqual(parseAmountInput('10.550', 'EGP'), { ok: true, amount: '10.55' });
+  });
+
+  it('rejects invalid, empty and oversized input', () => {
+    assert.deepEqual(parseAmountInput('', 'EGP'), { ok: false, error: 'empty' });
+    assert.deepEqual(parseAmountInput('-5', 'EGP'), { ok: false, error: 'invalid' });
+    assert.deepEqual(parseAmountInput('1e3', 'EGP'), { ok: false, error: 'invalid' });
+    assert.deepEqual(parseAmountInput('1.2.3', 'EGP'), { ok: false, error: 'invalid' });
+    assert.deepEqual(parseAmountInput('1000000000000', 'EGP'), { ok: false, error: 'tooLarge' });
+  });
+});
+
+describe('formatMoney', () => {
+  it('formats English with the ISO code first', () => {
+    assert.equal(formatMoney({ amount: '1649.50', currency: 'EGP' }, 'en'), 'EGP 1,649.50');
+    assert.equal(formatMoney({ amount: '-25.00', currency: 'SAR' }, 'en'), 'SAR -25.00');
+  });
+
+  it('formats Arabic with an isolated number and a local currency label', () => {
+    assert.equal(formatMoney({ amount: '1649.50', currency: 'EGP' }, 'ar'), '⁦1,649.50⁩ ج.م');
+    assert.equal(formatMoney({ amount: '-25.00', currency: 'SAR' }, 'ar'), '⁦-25.00⁩ ر.س');
+  });
+
+  it('never changes the digits it is given', () => {
+    assert.equal(formatMoney({ amount: '999999999999.99', currency: 'USD' }, 'en'), 'USD 999,999,999,999.99');
+  });
+});
+
+describe('isNegative', () => {
+  it('treats -0.00 as not negative', () => {
+    assert.equal(isNegative({ amount: '-0.00', currency: 'EGP' }), false);
+    assert.equal(isNegative({ amount: '-0.01', currency: 'EGP' }), true);
+    assert.equal(isNegative({ amount: '0.00', currency: 'EGP' }), false);
+  });
+});

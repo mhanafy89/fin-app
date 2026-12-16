@@ -1,0 +1,6 @@
+# Local development only. Matches docker-compose.yml; synthetic data only.
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/finapp
+    username: finapp
+    password: ${FINAPP_DB_PASSWORD:finapp_local_only}

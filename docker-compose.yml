@@ -1,0 +1,20 @@
+# Local development database only. Never use these settings outside a developer machine.
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: finapp
+      POSTGRES_USER: finapp
+      POSTGRES_PASSWORD: ${FINAPP_DB_PASSWORD:-finapp_local_only}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - finapp-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finapp -d finapp"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  finapp-pg:

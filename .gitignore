@@ -1,0 +1,18 @@
+# OS / editors
+.DS_Store
+.idea/
+*.iml
+
+# Backend
+services/api/build/
+services/api/.gradle/
+services/api/bin/
+services/api/out/
+
+# Secrets and local overrides (never commit)
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key
