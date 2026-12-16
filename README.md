@@ -3,16 +3,17 @@
 Manual-first personal finance and budgeting for Egypt and Saudi Arabia (UAE later).
 Product spec: [docs/product/PRD.md](docs/product/PRD.md). Decisions: [docs/decisions](docs/decisions).
 
-## Status: slice 1 (record income, assign it, spend it)
+## Status: slice 3 (record income, assign it, spend it; transfers and conversions; reconciliation)
 
 - **API** (`services/api`): accounts with opening balances, income and expense entry, categories,
-  a monthly zero-based budget with one pool per currency, and own-account transfers and FX
-  conversions with optional fees. Double-entry journal in PostgreSQL.
-- **Mobile** (`apps/mobile`): Plan, Accounts, New account, Add transaction and Transfer screens
-  in Arabic (RTL) and English.
+  a monthly zero-based budget with one pool per currency, own-account transfers and FX
+  conversions with optional fees, and balance reconciliation with stale-balance flags.
+  Double-entry journal in PostgreSQL.
+- **Mobile** (`apps/mobile`): Plan, Accounts, New account, Add transaction, Transfer and
+  Reconcile screens in Arabic (RTL) and English.
 
 Not yet built: edits and reversals, reference exchange rates and consolidated reporting, credit
-and installments, commitments, forecast, Zakah, real authentication, offline. See ADRs 0003 to 0007.
+and installments, commitments, forecast, Zakah, real authentication, offline. See ADRs 0003 to 0008.
 
 ## Prerequisites
 
@@ -55,7 +56,7 @@ cd services/api && ./gradlew test
 cd apps/mobile && npm test && npm run typecheck && npx expo lint
 ```
 
-## API (slice 1)
+## API
 
 All `/api` routes need a bearer token. Create requests need an `Idempotency-Key` header
 (8 to 128 characters); replaying it returns the original resource with `Idempotent-Replayed: true`.
@@ -64,7 +65,9 @@ Money is `{"amount": "350.50", "currency": "EGP"}`: decimal strings, never float
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/api/accounts` | Create an asset account, optional opening balance |
-| GET | `/api/accounts`, `/api/accounts/{id}` | Accounts with derived balances |
+| GET | `/api/accounts`, `/api/accounts/{id}` | Accounts with derived balances, `lastReconciledAt` and `stale` |
+| POST | `/api/accounts/{id}/reconciliations` | Reconcile to the actual balance; a difference posts a balance adjustment (not income or spending) |
+| GET | `/api/accounts/{id}/reconciliations` | Reconciliation history, newest first |
 | POST | `/api/categories` | Create a category |
 | GET | `/api/categories`, `/api/categories/{id}` | Categories |
 | POST | `/api/transactions` | Record `INCOME` or `EXPENSE` (expense needs `categoryId`) |

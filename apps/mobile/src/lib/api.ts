@@ -19,6 +19,20 @@ export type Account = {
   currency: string;
   balance: MoneyDto;
   createdAt: string;
+  /** Latest reconciliation, or creation when the opening balance is the last stated balance. */
+  lastReconciledAt: string;
+  stale: boolean;
+};
+
+export type Reconciliation = {
+  id: string;
+  accountId: string;
+  reconciledAt: string;
+  effectiveDate: string;
+  ledgerBalance: MoneyDto;
+  actualBalance: MoneyDto;
+  adjustment: MoneyDto;
+  adjustmentTransactionId: string | null;
 };
 
 export type Category = { id: string; name: string };
@@ -135,6 +149,10 @@ export const newIdempotencyKey = (): string => randomUUID();
 
 export const api = {
   listAccounts: () => request<Account[]>('/api/accounts'),
+  getAccount: (id: string) => request<Account>(`/api/accounts/${encodeURIComponent(id)}`),
+  reconcile: (key: string, accountId: string, actualBalance: MoneyDto) =>
+    request<Reconciliation>(`/api/accounts/${encodeURIComponent(accountId)}/reconciliations`,
+      { method: 'POST', body: { actualBalance }, idempotencyKey: key }),
   createAccount: (
     key: string,
     body: { name: string; type: AccountType; currency: string; openingBalance: MoneyDto | null },

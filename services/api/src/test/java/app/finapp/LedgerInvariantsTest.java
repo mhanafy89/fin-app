@@ -26,6 +26,7 @@ import app.finapp.identity.CurrentUser;
 import app.finapp.ledger.AccountService;
 import app.finapp.ledger.AccountService.AccountType;
 import app.finapp.ledger.LedgerQueries;
+import app.finapp.ledger.ReconciliationService;
 import app.finapp.ledger.TransactionService;
 import app.finapp.ledger.TransactionService.EntryType;
 import app.finapp.ledger.TransferService;
@@ -34,7 +35,7 @@ import app.finapp.money.Money;
 
 /**
  * Randomized, seeded reconciliation checks (PRD NFR-01) against real PostgreSQL. Each seed runs a
- * random sequence of account, income, expense, assignment, transfer and conversion operations, tracks an independent
+ * random sequence of account, income, expense, assignment, transfer, conversion and reconciliation operations, tracks an independent
  * in-memory model, and checks the ledger and budget invariants after every step.
  */
 @SpringBootTest
@@ -49,6 +50,7 @@ class LedgerInvariantsTest {
     @Autowired AccountService accounts;
     @Autowired TransactionService transactions;
     @Autowired TransferService transfers;
+    @Autowired ReconciliationService reconciliations;
     @Autowired CategoryService categories;
     @Autowired BudgetService budget;
     @Autowired LedgerQueries ledger;
@@ -75,7 +77,7 @@ class LedgerInvariantsTest {
         }
 
         for (int step = 0; step < 60; step++) {
-            int op = accts.isEmpty() ? 0 : random.nextInt(13);
+            int op = accts.isEmpty() ? 0 : random.nextInt(14);
             if (op == 0) {
                 String currency = CURRENCIES.get(random.nextInt(CURRENCIES.size()));
                 long opening = random.nextInt(4) == 0 ? 0 : random.nextLong(-5_000, 500_000);
@@ -99,6 +101,14 @@ class LedgerInvariantsTest {
                         new Money(a.currency(), amount), randomPastDate(random),
                         cats.get(random.nextInt(cats.size())), "Payee", null));
                 modelBalance.merge(a.id(), -amount, Long::sum);
+            } else if (op == 13) {
+                // Reconcile to a nearby actual balance, sometimes exactly the ledger balance.
+                Acct a = accts.get(random.nextInt(accts.size()));
+                long current = modelBalance.getOrDefault(a.id(), 0L);
+                long delta = random.nextInt(3) == 0 ? 0 : random.nextLong(-50_000, 50_000);
+                reconciliations.reconcile(user, key(), a.id(), new Money(a.currency(), current + delta));
+                modelBalance.put(a.id(), current + delta);
+                modelInflows.merge(a.currency(), delta, Long::sum);
             } else if (op >= 10) {
                 if (accts.size() < 2) {
                     continue;

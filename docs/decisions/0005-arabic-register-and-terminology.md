@@ -31,6 +31,8 @@
 | Own-account transfer | تحويل | |
 | Remittance to another person | حوالة | Confirm with Egyptian users |
 | Opening balance | الرصيد الافتتاحي | |
+| Reconcile (balance) | مطابقة الرصيد | Slice 3; confirm with users in both markets |
+| Balance adjustment | تسوية الرصيد | Never shown as income or spending |
 | Zakah, nisab, hawl | زكاة، النصاب، الحول | |
 | EGP | ج.م | ISO code fallback |
 | SAR | ر.س | The 2025 riyal symbol has limited font support; verify before use |

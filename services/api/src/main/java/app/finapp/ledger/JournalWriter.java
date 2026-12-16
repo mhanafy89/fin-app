@@ -21,9 +21,9 @@ import app.finapp.money.Money;
 @Component
 class JournalWriter {
 
-    enum TxnType { OPENING_BALANCE, INCOME, EXPENSE, TRANSFER, CONVERSION }
+    enum TxnType { OPENING_BALANCE, INCOME, EXPENSE, TRANSFER, CONVERSION, ADJUSTMENT }
 
-    enum SystemAccount { OPENING_BALANCE_EQUITY, INCOME, EXPENSE, FX_CLEARING }
+    enum SystemAccount { OPENING_BALANCE_EQUITY, INCOME, EXPENSE, FX_CLEARING, BALANCE_ADJUSTMENT }
 
     /** One journal line: exactly one of {@code accountId} / {@code systemAccount} is set. */
     record Line(@Nullable UUID accountId, @Nullable SystemAccount systemAccount,

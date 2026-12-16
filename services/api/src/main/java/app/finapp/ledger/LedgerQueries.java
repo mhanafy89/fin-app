@@ -34,7 +34,7 @@ public class LedgerQueries {
                         join account a on a.id = l.account_id
                         where l.user_id = :userId and l.currency = :currency
                           and a.kind = 'ASSET'
-                          and t.type in ('OPENING_BALANCE', 'INCOME', 'CONVERSION')
+                          and t.type in ('OPENING_BALANCE', 'INCOME', 'CONVERSION', 'ADJUSTMENT')
                           and t.effective_date <= :upTo
                         """)
                 .param("userId", userId).param("currency", currency).param("upTo", upTo)

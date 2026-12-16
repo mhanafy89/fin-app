@@ -44,7 +44,16 @@ public class LedgerController {
     }
 
     public record AccountResponse(UUID id, String name, AccountType type, String kind, String currency,
-                                  MoneyDto balance, OffsetDateTime createdAt) {
+                                  MoneyDto balance, OffsetDateTime createdAt, OffsetDateTime lastReconciledAt,
+                                  boolean stale) {
+    }
+
+    public record ReconcileRequest(@NotNull @Valid MoneyDto actualBalance) {
+    }
+
+    public record ReconciliationResponse(UUID id, UUID accountId, OffsetDateTime reconciledAt,
+                                         LocalDate effectiveDate, MoneyDto ledgerBalance, MoneyDto actualBalance,
+                                         MoneyDto adjustment, @Nullable UUID adjustmentTransactionId) {
     }
 
     public record CreateTransactionRequest(
@@ -63,14 +72,17 @@ public class LedgerController {
     }
 
     private final AccountService accounts;
+    private final ReconciliationService reconciliations;
     private final TransactionService transactions;
     private final CurrentUserProvider currentUser;
     private final MoneyMapper money;
     private final CurrencyRegistry currencies;
 
-    public LedgerController(AccountService accounts, TransactionService transactions,
-                            CurrentUserProvider currentUser, MoneyMapper money, CurrencyRegistry currencies) {
+    public LedgerController(AccountService accounts, ReconciliationService reconciliations,
+                            TransactionService transactions, CurrentUserProvider currentUser, MoneyMapper money,
+                            CurrencyRegistry currencies) {
         this.accounts = accounts;
+        this.reconciliations = reconciliations;
         this.transactions = transactions;
         this.currentUser = currentUser;
         this.money = money;
@@ -98,6 +110,21 @@ public class LedgerController {
         return toResponse(accounts.get(currentUser.get(), id));
     }
 
+    /** Reconciles the account to the actual balance; a difference posts a balance adjustment (ADR 0008). */
+    @PostMapping("/accounts/{id}/reconciliations")
+    ResponseEntity<ReconciliationResponse> reconcile(@RequestHeader("Idempotency-Key") String key,
+                                                     @PathVariable UUID id,
+                                                     @Valid @RequestBody ReconcileRequest request) {
+        var user = currentUser.get();
+        var outcome = reconciliations.reconcile(user, key, id, money.toMoney(request.actualBalance()));
+        return created(outcome.replayed(), toResponse(reconciliations.get(user, outcome.resourceId())));
+    }
+
+    @GetMapping("/accounts/{id}/reconciliations")
+    List<ReconciliationResponse> listReconciliations(@PathVariable UUID id) {
+        return reconciliations.list(currentUser.get(), id).stream().map(this::toResponse).toList();
+    }
+
     @PostMapping("/transactions")
     ResponseEntity<TransactionResponse> createTransaction(@RequestHeader("Idempotency-Key") String key,
                                                           @Valid @RequestBody CreateTransactionRequest request) {
@@ -121,7 +148,13 @@ public class LedgerController {
 
     private AccountResponse toResponse(Account a) {
         return new AccountResponse(a.id(), a.name(), a.type(), a.kind(), a.currency(),
-                money.toDto(a.balance()), a.createdAt());
+                money.toDto(a.balance()), a.createdAt(), a.lastReconciledAt(), a.stale());
+    }
+
+    private ReconciliationResponse toResponse(ReconciliationService.Reconciliation r) {
+        return new ReconciliationResponse(r.id(), r.accountId(), r.reconciledAt(), r.effectiveDate(),
+                money.toDto(r.ledgerBalance()), money.toDto(r.actualBalance()), money.toDto(r.adjustment()),
+                r.adjustmentTransactionId());
     }
 
     private TransactionResponse toResponse(Transaction t) {

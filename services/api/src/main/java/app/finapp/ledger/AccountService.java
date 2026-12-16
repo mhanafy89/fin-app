@@ -1,12 +1,15 @@
 package app.finapp.ledger;
 
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,8 +32,13 @@ public class AccountService {
     /** Account types accepted in slice 1; liability types arrive with ADR 0004 (Phase 2). */
     public enum AccountType { CASH, BANK, WALLET, OTHER }
 
+    /**
+     * {@code lastReconciledAt} is the latest reconciliation, or account creation when the opening
+     * balance is still the last balance the user stated (ADR 0008).
+     */
     public record Account(UUID id, String name, AccountType type, String kind, String currency,
-                          Money balance, OffsetDateTime createdAt) {
+                          Money balance, OffsetDateTime createdAt, OffsetDateTime lastReconciledAt,
+                          boolean stale) {
     }
 
     public record NewAccount(String name, AccountType type, String currency,
@@ -41,12 +49,15 @@ public class AccountService {
     private final IdempotencyService idempotency;
     private final JournalWriter journal;
     private final Clock clock;
+    private final Duration staleAfter;
 
-    public AccountService(JdbcClient jdbc, IdempotencyService idempotency, JournalWriter journal, Clock clock) {
+    public AccountService(JdbcClient jdbc, IdempotencyService idempotency, JournalWriter journal, Clock clock,
+                          @Value("${finapp.reconciliation.stale-after:P30D}") Duration staleAfter) {
         this.jdbc = jdbc;
         this.idempotency = idempotency;
         this.journal = journal;
         this.clock = clock;
+        this.staleAfter = staleAfter;
     }
 
     @Transactional
@@ -86,7 +97,7 @@ public class AccountService {
     public List<Account> list(CurrentUser user) {
         return jdbc.sql(SELECT + " where a.user_id = :userId and a.archived_at is null order by a.created_at, a.id")
                 .param("userId", user.id())
-                .query((rs, n) -> map(rs))
+                .query((rs, n) -> map(rs, staleBefore()))
                 .list();
     }
 
@@ -98,18 +109,25 @@ public class AccountService {
     java.util.Optional<Account> find(CurrentUser user, UUID id) {
         return jdbc.sql(SELECT + " where a.id = :id and a.user_id = :userId and a.archived_at is null")
                 .param("id", id).param("userId", user.id())
-                .query((rs, n) -> map(rs))
+                .query((rs, n) -> map(rs, staleBefore()))
                 .optional();
+    }
+
+    private Instant staleBefore() {
+        return clock.instant().minus(staleAfter);
     }
 
     private static final String SELECT = """
             select a.id, a.name, a.type, a.kind, a.currency, a.created_at,
-                   coalesce((select sum(l.amount_minor) from journal_line l where l.account_id = a.id), 0) as balance_minor
+                   coalesce((select sum(l.amount_minor) from journal_line l where l.account_id = a.id), 0) as balance_minor,
+                   coalesce((select max(r.reconciled_at) from reconciliation r where r.account_id = a.id),
+                            a.created_at) as last_reconciled_at
             from account a
             """;
 
-    private static Account map(java.sql.ResultSet rs) throws java.sql.SQLException {
+    private static Account map(java.sql.ResultSet rs, Instant staleBefore) throws java.sql.SQLException {
         String currency = rs.getString("currency");
+        OffsetDateTime lastReconciledAt = rs.getObject("last_reconciled_at", OffsetDateTime.class);
         return new Account(
                 rs.getObject("id", UUID.class),
                 rs.getString("name"),
@@ -117,6 +135,8 @@ public class AccountService {
                 rs.getString("kind"),
                 currency,
                 new Money(currency, rs.getLong("balance_minor")),
-                rs.getObject("created_at", OffsetDateTime.class));
+                rs.getObject("created_at", OffsetDateTime.class),
+                lastReconciledAt,
+                lastReconciledAt.toInstant().isBefore(staleBefore));
     }
 }

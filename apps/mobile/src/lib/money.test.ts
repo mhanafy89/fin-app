@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { formatMoney, isNegative, parseAmountInput, previewRate, toMinor } from './money.ts';
+import {
+  formatMoney, fromMinor, isNegative, parseAmountInput, parseSignedAmountInput, previewRate, toMinor,
+} from './money.ts';
 
 describe('parseAmountInput', () => {
   it('canonicalizes plain decimals to the currency exponent', () => {
@@ -78,5 +80,27 @@ describe('toMinor', () => {
     assert.equal(toMinor('350.50', 'EGP'), 35050n);
     assert.equal(toMinor('-0.05', 'EGP'), -5n);
     assert.equal(toMinor('999999999999.99', 'USD'), 99999999999999n);
+  });
+});
+
+describe('parseSignedAmountInput', () => {
+  it('accepts a leading minus in ASCII or U+2212 with Arabic-Indic digits', () => {
+    assert.deepEqual(parseSignedAmountInput('-5', 'USD'), { ok: true, amount: '-5.00' });
+    assert.deepEqual(parseSignedAmountInput('−١٢٫٥', 'EGP'), { ok: true, amount: '-12.50' });
+    assert.deepEqual(parseSignedAmountInput('880.5', 'EGP'), { ok: true, amount: '880.50' });
+  });
+
+  it('normalizes negative zero and keeps the unsigned errors', () => {
+    assert.deepEqual(parseSignedAmountInput('-0', 'EGP'), { ok: true, amount: '0.00' });
+    assert.deepEqual(parseSignedAmountInput('-1.005', 'EGP'), { ok: false, error: 'precision' });
+    assert.deepEqual(parseSignedAmountInput('--1', 'EGP'), { ok: false, error: 'invalid' });
+  });
+});
+
+describe('fromMinor', () => {
+  it('round-trips with toMinor', () => {
+    for (const amount of ['0.00', '0.05', '-19.50', '999999999999.99', '-0.01']) {
+      assert.equal(fromMinor(toMinor(amount, 'EGP'), 'EGP').amount, amount);
+    }
   });
 });

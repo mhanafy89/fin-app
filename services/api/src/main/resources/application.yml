@@ -15,6 +15,9 @@ spring:
 
 finapp:
   default-time-zone: ${FINAPP_DEFAULT_TIME_ZONE:Africa/Cairo}
+  reconciliation:
+    # A balance not confirmed for this long is shown as stale (ADR 0008).
+    stale-after: P30D
 
 server:
   error:

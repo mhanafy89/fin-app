@@ -28,3 +28,12 @@ export function isValidIsoDate(value: string): boolean {
 export function monthLabel(periodStart: string, monthNames: string[]): string {
   return `${monthNames[Number(periodStart.slice(5, 7)) - 1]} ${periodStart.slice(0, 4)}`;
 }
+
+/**
+ * Local calendar date of an ISO timestamp for display. In Arabic the date is wrapped in
+ * left-to-right isolates so RTL text does not reorder "2026-12-16" into "16-12-2026".
+ */
+export function displayDate(timestamp: string, language: 'ar' | 'en'): string {
+  const date = todayIso(new Date(timestamp));
+  return language === 'ar' ? `⁦${date}⁩` : date;
+}

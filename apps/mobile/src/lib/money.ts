@@ -104,3 +104,23 @@ export function previewRate(sent: MoneyDto, received: MoneyDto, decimals = 4): s
   const digits = scaled.toString().padStart(decimals + 1, '0');
   return `${digits.slice(0, digits.length - decimals)}.${digits.slice(digits.length - decimals)}`;
 }
+
+/** Like {@link parseAmountInput} but allows a leading minus (ASCII or U+2212), e.g. an overdrawn account. */
+export function parseSignedAmountInput(input: string, currency: string): ParseResult {
+  const trimmed = input.trim();
+  const negative = /^[-−]/.test(trimmed);
+  const result = parseAmountInput(negative ? trimmed.slice(1) : trimmed, currency);
+  if (!result.ok || !negative || !/[1-9]/.test(result.amount)) return result;
+  return { ok: true, amount: `-${result.amount}` };
+}
+
+/** Canonical decimal string for integer minor units. */
+export function fromMinor(minor: bigint, currency: string): MoneyDto {
+  const exponent = CURRENCY_EXPONENTS[currency] ?? 2;
+  const negative = minor < 0n;
+  const digits = (negative ? -minor : minor).toString().padStart(exponent + 1, '0');
+  const amount = exponent === 0
+    ? digits
+    : `${digits.slice(0, digits.length - exponent)}.${digits.slice(digits.length - exponent)}`;
+  return { amount: negative ? `-${amount}` : amount, currency };
+}
