@@ -16,12 +16,17 @@ import { ApiError } from '@/lib/api';
 import { useLanguage } from '@/lib/i18n';
 import { formatMoney, isNegative, type MoneyDto } from '@/lib/money';
 
-/** Scrollable screen body that applies the current layout direction (LTR or RTL). */
+/**
+ * Scrollable screen body that applies the current layout direction (LTR or RTL).
+ * The iOS 26+ stack header is transparent and overlays content, so the scroll view must take its
+ * insets from the safe area (header and home indicator). The prop has no effect on Android.
+ */
 export function Screen({ children }: { children: ReactNode }) {
   const { isRTL } = useLanguage();
   const colors = useTheme();
   return (
     <ScrollView
+      contentInsetAdjustmentBehavior="automatic"
       style={{ backgroundColor: colors.background }}
       contentContainerStyle={[styles.screen, { direction: isRTL ? 'rtl' : 'ltr' }]}
       keyboardShouldPersistTaps="handled">
